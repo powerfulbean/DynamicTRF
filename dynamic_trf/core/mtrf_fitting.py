@@ -113,8 +113,9 @@ def test_mtrf_model(
         test_stim = [s.T for s in test_stim]
         test_resp = [r.T for r in test_resp]
         # print(len(test_stim), test_stim[0].shape, len(test_resp), test_resp[0].shape)
-        _,r = trf.predict(test_stim, test_resp, average=False)
-        rs[i_subj] = r
+        for i_trial in range(len(test_stim)):
+            _, r = trf.predict(test_stim[i_trial:i_trial+1], test_resp[i_trial:i_trial+1], average=False)
+            rs[i_subj, i_trial] = r
     return rs
 
 """ mTRFpy related ends """
