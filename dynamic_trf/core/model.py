@@ -254,6 +254,16 @@ class PlotInterm:
             figures.append(fig2)
         return figures
 
+    def plot_weights(self, astrf:ASTRF, feats_key):
+        ws = astrf.trfsGen.transformer.conv.weight.cpu()
+        figures = []
+        for iIn in range(ws.shape[1]):
+            fig = plt.figure()
+            plt.plot(ws[:,iIn,:].numpy().T, marker='o')
+            plt.title(f'transfomer weights {feats_key[0]}-{iIn}')
+            figures.append(fig)
+        return figures
+
     def plot_trfs(self,model:MixedTRF):
         figures = []
         fig = plt.figure()
@@ -303,13 +313,15 @@ class PlotInterm:
             # break
         figures.append(fig)
 
-
-        ws = astrf.trfsGen.transformer.conv.weight.cpu()
-        for iIn in range(ws.shape[1]):
-            fig = plt.figure()
-            plt.plot(ws[:,iIn,:].numpy().T, marker='o')
-            plt.title(f'transfomrer weights {feats_key[0]}-{iIn}')
-            figures.append(fig)
+        figures.extend(
+              self.plot_weights(astrf, feats_key)
+        )
+        # ws = astrf.trfsGen.transformer.conv.weight.cpu()
+        # for iIn in range(ws.shape[1]):
+        #     fig = plt.figure()
+        #     plt.plot(ws[:,iIn,:].numpy().T, marker='o')
+        #     plt.title(f'transfomrer weights {feats_key[0]}-{iIn}')
+        #     figures.append(fig)
         
         aSeq, bSeq, cSeq = astrf.trfsGen.getTransformParams(feats['x'], None)
         aSeq = aSeq.detach().squeeze().cpu().numpy()

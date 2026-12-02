@@ -73,7 +73,6 @@ def get_dim_info(train_data:Tuple[List[Any], List[Any], List[Any], List[Any]],):
 
 
 
-
 class TrainStep:
 
     def __call__(
@@ -239,8 +238,6 @@ class TrainStep:
             
             if ifStop:
                 break
-
-
 
         logger.info(f"train step of dynamic trf complete")
 

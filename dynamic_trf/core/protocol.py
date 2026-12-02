@@ -8,6 +8,18 @@ from .model import (
 )
 from mtrf.model import TRF
 
+class PlotInterm(Protocol):
+    
+    def __call__(
+        self,
+        mixed_rf: MixedTRF,
+        train_data:Tuple[List[Any], List[Any], List[Any], List[Any]],
+        val_data:Tuple[List[Any], List[Any], List[Any], List[Any]],
+        configs: Configuration,
+        folder:str,
+    ) -> MixedTRF:
+        return MixedTRF('cpu', None, None)
+
 class TrainStep(Protocol):
 
     
@@ -25,6 +37,12 @@ class TrainStep(Protocol):
 class Trainer(Protocol):
 
     train_step: TrainStep
+
+    def __init__(
+        self,
+        train_step:TrainStep,
+    ):
+        pass
 
     def prepare_mixedtrf(
             self,
