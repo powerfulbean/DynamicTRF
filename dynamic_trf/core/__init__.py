@@ -21,6 +21,7 @@ class StimDictTensor(TypedDict):
     x: torch.Tensor
     timeinfo: torch.Tensor
     tag: List[str]
+    aux_tags: Any
 
 @dataclass
 class Configuration:

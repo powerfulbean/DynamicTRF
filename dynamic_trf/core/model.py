@@ -15,6 +15,7 @@ from .data import (
     CONTROL_STIM_TAG,
     MODULATION_STIM_TAG,
 )
+from ..utils.plot import plot_segments
 
 import math
 from dataclasses import dataclass
@@ -235,7 +236,7 @@ class PlotInterm:
             feat = stim_dict_tensor_old[k]
             if isinstance(feat, dict):
                 # print(k, feat.keys())
-                stim_dict_tensor[k] = {k2:feat[k2].clone()[None, ...] if not isinstance(feat[k2], list) else feat[k2] for k2 in feat }
+                stim_dict_tensor[k] = {k2:feat[k2].clone()[None, ...] if isinstance(feat[k2], torch.Tensor) else feat[k2] for k2 in feat }
             else:
                 stim_dict_tensor[k] = feat.clone()[None, ...]
         sample_batch = (stim_dict_tensor, resp)
@@ -268,20 +269,35 @@ class PlotInterm:
         figures = []
         fig = plt.figure()
         cycle = plt.rcParams['axes.prop_cycle'].by_key()['color']
+        # extract only the modulation features
         if len(model.trfs) > 1:
             astrf:ASTRF = model.trfs[1]
             feats_key = model.feats_keys[1]
         else:
             astrf:ASTRF = model.trfs[0]
             feats_key = model.feats_keys[0]
+
+        # print(model.feats_keys)
+
+        feat_dict, resp = self.sample_batch
+
+        # if 'control' in model.feats_keys[0]:
+        #     control_stim = feat_dict['control']
+        #     cnntrf:CNNTRF = model.trfs[0]
+        #     control_pred = cnntrf(control_stim)
+        # else:
+        #     control_pred = None
+        #     # print(control_pred.shape, control_stim.shape)
+
         feats = []
-        feat_dict,_ = self.sample_batch
         for feat_key in feats_key:
             # print(feat_dict.keys())
             feat = feat_dict[feat_key]
             assert isinstance(feat, dict)
             feats.append(feat)
             # concatente
+        # print(feats_key)
+        auxtag = feats[0]['aux_tags']
         if len(feats) == 1:
             feats = feats[0]
         else:
@@ -301,8 +317,10 @@ class PlotInterm:
 
         # (nBatch, outDim, nWin, nSeq)
         trfs = astrf.get_trfs(feats['x'])
+        lin_trfs = astrf.ltiTRFsGen(feats['x'])
         assert trfs.shape[0] == 1
         trfs = trfs[0].permute(2,1,0).cpu().numpy()
+        lin_trfs = lin_trfs[0].permute(2,1,0).cpu().numpy()
 
         for idx,TRF in enumerate(trfs):
             if TRF.shape[1] == 128:
@@ -313,6 +331,34 @@ class PlotInterm:
             # break
         figures.append(fig)
 
+
+        fig, ax = plot_segments(
+            feats['timeinfo'].cpu().numpy()[0], trfs[...,0],
+            linestyle="-",
+        )
+
+        fig, _ = plot_segments(
+            feats['timeinfo'].cpu().numpy()[0], lin_trfs[...,0],
+            tags = auxtag['tag'],
+            tag_times = auxtag['timeinfo'][0].cpu().numpy(),
+            ax=ax,
+            linestyle="--",
+            title="example mtrf, dytrf", ylabel="Amplitude", show_boundaries=True,
+        )
+        # xmin, xmax = ax.get_xlim()
+        # xmax_len = np.ceil(xmax * astrf.fs).astype(int)
+        # xmax_len = min(xmax_len, resp.shape[-1])
+        # times = np.arange(xmax_len) / astrf.fs
+        # # print(xmin, xmax, xmax_len, resp.shape)
+        # resp = resp[0,0, :xmax_len].cpu().numpy()
+        # ax.plot(times, resp, color = 'k')
+        # if control_pred is not None:
+        #      control_pred = control_pred[0, 0, :xmax_len].cpu().numpy()
+        #      resp -= control_pred
+        # ax.plot(times, resp, color = '0.5')
+        # ax.set_xlim(xmin, xmax)
+
+        figures.append(fig)
         figures.extend(
               self.plot_weights(astrf, feats_key)
         )
