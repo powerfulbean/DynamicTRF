@@ -297,7 +297,10 @@ class PlotInterm:
             feats.append(feat)
             # concatente
         # print(feats_key)
-        auxtag = feats[0]['aux_tags']
+        if 'aux_tags' in feats[0]:
+            auxtag = feats[0]['aux_tags']
+        else:
+            auxtag = None
         if len(feats) == 1:
             feats = feats[0]
         else:
@@ -337,14 +340,15 @@ class PlotInterm:
             linestyle="-",
         )
 
-        fig, _ = plot_segments(
-            feats['timeinfo'].cpu().numpy()[0], lin_trfs[...,0],
-            tags = auxtag['tag'],
-            tag_times = auxtag['timeinfo'][0].cpu().numpy(),
-            ax=ax,
-            linestyle="--",
-            title="example mtrf, dytrf", ylabel="Amplitude", show_boundaries=True,
-        )
+        if auxtag is not None:
+            fig, _ = plot_segments(
+                feats['timeinfo'].cpu().numpy()[0], lin_trfs[...,0],
+                tags = auxtag['tag'],
+                tag_times = auxtag['timeinfo'][0].cpu().numpy(),
+                ax=ax,
+                linestyle="--",
+                title="example mtrf, dytrf", ylabel="Amplitude", show_boundaries=True,
+            )
         # xmin, xmax = ax.get_xlim()
         # xmax_len = np.ceil(xmax * astrf.fs).astype(int)
         # xmax_len = min(xmax_len, resp.shape[-1])

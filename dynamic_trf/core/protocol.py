@@ -1,4 +1,4 @@
-from typing import List, Any, Tuple, Protocol
+from typing import List, Any, Tuple, Protocol, Union
 
 from . import (
     NestedTensorList, NestedTensorDictList, Configuration,
@@ -27,7 +27,7 @@ class TrainStep(Protocol):
         self,
         mixed_rf: MixedTRF,
         train_data:Tuple[List[Any], List[Any], List[Any], List[Any]],
-        val_data:Tuple[List[Any], List[Any], List[Any], List[Any]],
+        val_data:Union[Tuple[List[Any], List[Any], List[Any], List[Any]], None],
         configs: Configuration,
         folder:str,
     ) -> MixedTRF:

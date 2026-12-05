@@ -23,6 +23,7 @@ class StimDictTensor(TypedDict):
     tag: List[str]
     aux_tags: Any
 
+
 @dataclass
 class Configuration:
     folderName: str = 'dynamic_trf'
@@ -70,7 +71,7 @@ TensorList = List[torch.Tensor]
 DictTensorList = List[StimDictTensor]
 NestedTensorList = List[List[torch.Tensor]]
 NestedTensorDictList = List[List[StimDictTensor]]
-
+DatasetTuple = Tuple[NestedTensorList, NestedTensorDictList, NestedTensorDictList, NestedTensorList]
 
 def flatten_nested_list(data: List[List[Any]]) -> List[Any]:
     return list(chain.from_iterable(data))

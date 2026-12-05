@@ -16,7 +16,7 @@ def combine_control_target_stims(
     data:Tuple[List[Any], List[Any], List[Any]], fs:float) -> Tuple[List[torch.Tensor], List[torch.Tensor]]:
     control_stims, target_stims, resps = data
     target_stims = [to_impulses(
-        x=tar['x'], timeinfo=tar['timeinfo'], f=fs
+        x=tar['x'], timeinfo=tar['timeinfo'], f=fs, to_int_method='ceil'
     ) for tar in target_stims]
     combined_stims = []
     if len(control_stims) > 0:
@@ -91,6 +91,45 @@ def trf_with_best_reg(
     )
 
     return trfs[sel_reg_idx], trf_lrg, wds[sel_reg_idx], bes_val_r_mean, rs[sel_reg_idx]
+
+def trf_with_best_reg_innerCV(
+    train_data:Tuple[List[Any], List[Any], List[Any], List[Any]],
+    configs: Configuration
+)->Tuple[TRF, TRF, ScalarTensor, ScalarTensor, torch.Tensor]:
+    """
+        in this version, we don't have validation set, we will select the lambda based on cv
+    """
+    # First discard the modulation stim
+    train_data = tuple(train_data[i] for i in [0,1,3])
+
+    ### combine the control stims and the target stims
+    train_stim, train_resp = combine_control_target_stims(train_data, configs.fs)
+
+    # here we need to transpose each array, because mtrf need sample dimension first array
+    train_stim = [s.T for s in train_stim]
+    train_resp = [r.T for r in train_resp]
+
+    wds = 10.0 ** torch.arange(configs.lambda_range_power[0],configs.lambda_range_power[1]) #
+    fs = configs.fs
+    tmin,tmax = configs.timelag
+    extraTimeLag = configs.extraTimeLag
+    trf = TRF(direction=1)#, metric=neg_mse)
+    rs = trf.train(train_stim, train_resp, fs, tmin/1000, tmax/1000, regularization=wds)
+    torch.cuda.empty_cache()
+
+    best_lambda = trf.regularization
+
+    # fit the trf with the larget time lag
+    trf_lrg = TRF(direction=1)
+    trf_lrg.train(
+        train_stim, train_resp, 
+        fs, 
+        (tmin - extraTimeLag)/1000, 
+        (tmax + extraTimeLag)/1000, 
+        best_lambda,
+    )
+
+    return trf, trf_lrg, best_lambda, rs.max(), rs.max()
 
 def test_mtrf_model(
     trf: TRF,

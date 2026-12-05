@@ -1,5 +1,6 @@
 import os
-from typing import List, Any, Tuple
+import logging
+from typing import List, Any, Tuple, Union
 
 import torch
 import numpy as np
@@ -17,7 +18,7 @@ from ..utils import count_parameters, k_folds
 from ..utils.io import checkFolder, pickle_save, pickle_load
 from . import (
     data, NestedTensorList, NestedTensorDictList, Configuration,
-    flatten_nested_list, ScalarTensor
+    flatten_nested_list, ScalarTensor, DatasetTuple
 )
 
 from .model import (
@@ -29,7 +30,10 @@ from .model import (
     PlotInterm,
 )
 
-from .mtrf_fitting import test_mtrf_model, trf_with_best_reg, combine_control_target_stims
+from .mtrf_fitting import (
+    test_mtrf_model, trf_with_best_reg, 
+    combine_control_target_stims, trf_with_best_reg_innerCV
+)
 
 from . import protocol as dytrf_protocol
 
@@ -78,8 +82,8 @@ class TrainStep:
     def __call__(
         self,
         mixed_rf: MixedTRF,
-        train_data:Tuple[List[Any], List[Any], List[Any], List[Any]],
-        val_data:Tuple[List[Any], List[Any], List[Any], List[Any]],
+        train_data:DatasetTuple,
+        val_data:Union[DatasetTuple, None],
         configs: Configuration,
         folder:str,
     ) -> MixedTRF:
@@ -91,6 +95,8 @@ class TrainStep:
         logger.info(f'number of trainable parameters: {count_parameters(mixed_rf)}')#,True, oLog))
         logger.info('train step of dynamic trf start')
 
+        metric_train_tag = 'train'
+        metric_val_tag = 'val'
 
         trainerDir = folder
         srate = configs.fs
@@ -108,10 +114,11 @@ class TrainStep:
         model_configs.update(dim_info)
 
         train_torch_ds = data.TorchDataset(*train_data, device = device)
-        val_torch_ds = data.TorchDataset(*val_data, device=device)
         stim_dict_tensor, resp = data.TorchDataset(*train_data, device = device)[0]
         train_torch_dl = torch.utils.data.DataLoader(train_torch_ds, batch_size=1)
-        val_torch_dl = torch.utils.data.DataLoader(val_torch_ds, batch_size=1)
+        if val_data is not None:
+            val_torch_ds = data.TorchDataset(*val_data, device=device)
+            val_torch_dl = torch.utils.data.DataLoader(val_torch_ds, batch_size=1)
 
         assert batchSize == 1
 
@@ -177,7 +184,12 @@ class TrainStep:
             trainerDir,
             if_print_metric=False,
         )
-        save_best = SaveBest(trainer_ctx,'val/r_avg', lambda old, new: old < new, tol = 20)
+
+        if val_data is not None:
+            target_metric = f'{metric_val_tag}/r_avg'
+        else:
+            target_metric = f'{metric_train_tag}/r_avg'
+        save_best = SaveBest(trainer_ctx, target_metric, lambda old, new: old < new, tol = 20)
 
         epoch_start_from = 0
         if configs.checkpoint:
@@ -205,26 +217,24 @@ class TrainStep:
             collab_metrics = {}
 
             _, train_metrics = trainer_ctx.evaluate_dataloader(
-                'train', 
+                metric_train_tag, 
                 train_torch_dl,
                 func_forward,
                 save_in_context=True
             )
-
-            _, val_metrics = trainer_ctx.evaluate_dataloader(
-                'val', 
-                val_torch_dl,
-                func_forward,
-                save_in_context=True
-            )
-
             collab_metrics.update(train_metrics)
-            collab_metrics.update(val_metrics)
+            if val_data is not None:
+                _, val_metrics = trainer_ctx.evaluate_dataloader(
+                    metric_val_tag, 
+                    val_torch_dl,
+                    func_forward,
+                    save_in_context=True
+                )
+                collab_metrics.update(val_metrics)
+            
             progress_bar.set_postfix(collab_metrics)
-
             metrics_to_log = {k:trainer_ctx.metrics_log[k][-1] for k in trainer_ctx.metrics_log}
             # trainer_ctx.logger.info(f"epoch-{i_epoch}-{metrics_to_log}")
-
             ifUpdate, ifStop = save_best.step()
             
             if ifUpdate:
@@ -251,9 +261,12 @@ class TrainStep:
 
 class Trainer:
 
-    def __init__(self, train_step: dytrf_protocol.TrainStep = TrainStep()):
+    def __init__(self, 
+        train_step: dytrf_protocol.TrainStep = TrainStep(),
+        cross_validation = True
+    ):
         self.train_step = train_step
-
+        self.cross_validation = cross_validation
 
     def prepare_mixedtrf(
         self,
@@ -336,7 +349,58 @@ class Trainer:
         astrf.trfsGen.basisTRF.disable_grad_weights()
         return mixed_rf
 
-    def run(
+
+    def _run(
+        self,
+        train_data: DatasetTuple,
+        val_data: Union[DatasetTuple, None],
+        test_data: DatasetTuple,
+        configs:Configuration,
+        t_tar_dir: str,
+        t_mtrf_file: str,
+        logger:logging.Logger,
+    ):
+        # the function that do a single run pass given the training dataset
+        train_data_flattened = [flatten_nested_list(d) for d in train_data]
+        if os.path.exists(t_mtrf_file):
+            t_trf, t_trf_lrg, t_wd, t_mean_r, t_r = pickle_load(t_mtrf_file)
+            if val_data is not None:
+                val_data_flattened = [flatten_nested_list(d) for d in val_data]
+            else:
+                val_data_flattened = None
+        else:
+            if val_data is None:
+                t_trf, t_trf_lrg, t_wd, t_mean_r, t_r = trf_with_best_reg_innerCV(
+                    train_data=train_data_flattened, configs=configs)
+                val_data_flattened = None
+            else:
+                val_data_flattened = [flatten_nested_list(d) for d in val_data]
+                t_trf, t_trf_lrg, t_wd, t_mean_r, t_r = trf_with_best_reg(
+                    train_data=train_data_flattened, val_data=val_data_flattened, configs=configs)
+            pickle_save(
+                (t_trf, t_trf_lrg, t_wd, t_mean_r, t_r),
+                t_mtrf_file
+            )
+        
+        if val_data is not None:
+            t_val_r = test_mtrf_model(t_trf, val_data, configs).mean().item()
+            logger.info(f"selected lambda is: {t_wd}, the best validation metric is: {t_mean_r}, the best validation r is: {t_val_r}")
+
+        mtrf_test_rs = test_mtrf_model(t_trf, test_data, configs)
+
+        logger.info(f"mtrf test r: {mtrf_test_rs.shape}, {mtrf_test_rs.mean()}")
+        if not configs.mtrf_only:
+            mixed_rf = self.prepare_mixedtrf(t_tar_dir, t_trf, t_trf_lrg, train_data_flattened, configs, configs.randomSeed)
+            mixed_rf = self.train_step(mixed_rf, train_data_flattened, val_data_flattened, configs, t_tar_dir)
+            dytrf_test_rs = test_model(mixed_rf, test_data, configs, t_tar_dir)
+            logger.info(f"dytrf test r: {dytrf_test_rs.shape}, {dytrf_test_rs.mean()}")
+        else:
+            dytrf_test_rs = None
+            
+        return mtrf_test_rs, dytrf_test_rs
+
+
+    def run_cv(
         self,
         control_stims:NestedTensorList, 
         target_stims:NestedTensorDictList, 
@@ -400,42 +464,25 @@ class Trainer:
                 modulation_stims_splited,
                 resps_splited,
             ))
-            t_trf_val_data = val_data
-            train_data = [flatten_nested_list(d) for d in train_data]
-            val_data = [flatten_nested_list(d) for d in val_data]
 
-            if os.path.exists(t_mtrf_file):
-                t_trf, t_trf_lrg, t_wd, t_mean_r, t_r = pickle_load(t_mtrf_file)
-            else:
-                t_trf, t_trf_lrg, t_wd, t_mean_r, t_r = trf_with_best_reg(
-                    train_data=train_data, val_data=val_data, configs=configs)
-                pickle_save(
-                    (t_trf, t_trf_lrg, t_wd, t_mean_r, t_r),
-                    t_mtrf_file
-                )
-            
-            t_val_r = test_mtrf_model(t_trf, t_trf_val_data, configs).mean().item()
-            logger.info(f"selected lambda is: {t_wd}, the best validation metric is: {t_mean_r}, the best validation r is: {t_val_r}")
-
-            
-            mtrf_test_rs = test_mtrf_model(t_trf, test_data, configs)
-
-            logger.info(f"mtrf test r: {mtrf_test_rs.shape}, {mtrf_test_rs.mean()}")
+            mtrf_test_rs, dytrf_test_rs = self._run(
+                train_data=train_data,
+                val_data=val_data,
+                test_data=test_data,
+                configs=configs,
+                t_tar_dir=t_tar_dir,
+                t_mtrf_file=t_mtrf_file,
+                logger=logger
+            )
             mtrf_rs.append(mtrf_test_rs)
-            if not configs.mtrf_only:
-                mixed_rf = self.prepare_mixedtrf(t_tar_dir, t_trf, t_trf_lrg, train_data, configs, configs.randomSeed)
-                mixed_rf = self.train_step(mixed_rf, train_data, val_data, configs, t_tar_dir)
-                dytrf_test_rs = test_model(mixed_rf, test_data, configs, t_tar_dir)
-                logger.info(f"dytrf test r: {dytrf_test_rs.shape}, {dytrf_test_rs.mean()}")
+            if dytrf_test_rs is not None:
                 dytrf_rs.append(dytrf_test_rs)
                 if montage is not None:
                     plot_with_montage(montage, (dytrf_test_rs - mtrf_test_rs).mean((0,1)), 'r-imprv', None, t_tar_dir)
 
-
         mtrf_rs = torch.cat(mtrf_rs,1)
         if len(dytrf_rs) > 0:
             dytrf_rs = torch.cat(dytrf_rs,1)
-
         torch.save(
             {
                 'mtrf_r': mtrf_rs,
