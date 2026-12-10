@@ -336,13 +336,15 @@ class PlotInterm:
 
 
         fig, ax = plot_segments(
-            feats['timeinfo'].cpu().numpy()[0], trfs[...,0],
+            feats['timeinfo'].cpu().numpy()[0][0], trfs[...,0],
+            duration=astrf.lagTimes[-1]/1000,
             linestyle="-",
         )
 
         if auxtag is not None:
             fig, _ = plot_segments(
-                feats['timeinfo'].cpu().numpy()[0], lin_trfs[...,0],
+                feats['timeinfo'].cpu().numpy()[0][0], lin_trfs[...,0],
+                duration=astrf.lagTimes[-1]/1000,
                 tags = auxtag['tag'],
                 tag_times = auxtag['timeinfo'][0].cpu().numpy(),
                 ax=ax,

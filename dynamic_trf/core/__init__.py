@@ -1,5 +1,5 @@
 
-from typing import List, Dict, TypeVar, Generic, Any, Annotated, Tuple, TypedDict
+from typing import List, Any, Annotated, Tuple, TypedDict, NamedTuple
 # from typing_extensions  import TypedDict as OldTypedDict, TypeVar as OldTypeVar
 
 from dataclasses import dataclass
@@ -22,7 +22,6 @@ class StimDictTensor(TypedDict):
     timeinfo: torch.Tensor
     tag: List[str]
     aux_tags: Any
-
 
 @dataclass
 class Configuration:
@@ -58,6 +57,7 @@ class Configuration:
     def limitOfShift_idx(self):
         return int(np.ceil(self.fs * self.extraTimeLag/1000))
 
+
 ScalarTensor = Annotated[torch.Tensor, "scalar (shape=())"]
 
 # StimDictArray = StimDict[np.ndarray]
@@ -72,6 +72,23 @@ DictTensorList = List[StimDictTensor]
 NestedTensorList = List[List[torch.Tensor]]
 NestedTensorDictList = List[List[StimDictTensor]]
 DatasetTuple = Tuple[NestedTensorList, NestedTensorDictList, NestedTensorDictList, NestedTensorList]
+
+@dataclass(frozen=True)
+class DynamicTRFInput:
+    control_stims:NestedTensorList
+    target_stims:NestedTensorDictList
+    modulation_stims:NestedTensorDictList
+    resps:NestedTensorList
+
+DatasetTuple = NamedTuple(
+    'DatasetTuple',
+    [
+        ('control_stims', NestedTensorList),
+        ('target_stims', NestedTensorDictList),
+        ('modulation_stims', NestedTensorDictList),
+        ('resps', NestedTensorList)
+    ]
+)
 
 def flatten_nested_list(data: List[List[Any]]) -> List[Any]:
     return list(chain.from_iterable(data))

@@ -381,10 +381,11 @@ class Trainer:
                 (t_trf, t_trf_lrg, t_wd, t_mean_r, t_r),
                 t_mtrf_file
             )
-        
+
+        logger.info(f"selected lambda is: {t_wd}, the best validation metric is: {t_mean_r}")
         if val_data is not None:
             t_val_r = test_mtrf_model(t_trf, val_data, configs).mean().item()
-            logger.info(f"selected lambda is: {t_wd}, the best validation metric is: {t_mean_r}, the best validation r is: {t_val_r}")
+            logger.info(f"the best validation r is: {t_val_r}")
 
         mtrf_test_rs = test_mtrf_model(t_trf, test_data, configs)
 
@@ -397,8 +398,47 @@ class Trainer:
         else:
             dytrf_test_rs = None
             
-        return mtrf_test_rs, dytrf_test_rs
+        return mtrf_test_rs, dytrf_test_rs, mixed_rf
 
+    def run(
+        self,
+        train_data:DatasetTuple,
+        val_data:Union[DatasetTuple, None],
+        test_data:DatasetTuple,
+        configs:Configuration,
+        montage = None,
+    ):
+        saved_mtrf_filename = "saved_mtrf.pkl"
+        test_result_filename = "testr.pt"
+        logger = get_logger(configs.tarDir, if_print=True, name='dytrf')
+        logger.info('dynamic trf analysis started')
+        n_folds = configs.nFolds
+        t_tar_dir = f'{configs.tarDir}'
+        checkFolder(t_tar_dir)
+        t_mtrf_file = f"{t_tar_dir}/{saved_mtrf_filename}"
+        mtrf_rs, dytrf_rs, mixed_rf = self._run(
+            train_data=train_data,
+            val_data=val_data,
+            test_data=test_data,
+            configs=configs,
+            t_tar_dir=t_tar_dir,
+            t_mtrf_file=t_mtrf_file,
+            logger=logger
+        )
+        if dytrf_rs is not None:
+            if montage is not None:
+                plot_with_montage(montage, (dytrf_rs - mtrf_rs).mean((0,1)), 'r-imprv', None, t_tar_dir)
+
+        torch.save(
+            {
+                'mtrf_r': mtrf_rs,
+                'dytrf_r': dytrf_rs,
+            },
+            f"{configs.tarDir}/{test_result_filename}",
+        )
+        logger.info('dynamic trf analysis completed')
+        close_logger_handlers(logger)
+        return mixed_rf
 
     def run_cv(
         self,
@@ -428,7 +468,7 @@ class Trainer:
         saved_mtrf_filename = "saved_mtrf.pkl"
         test_result_filename = "testr.pt"
         logger = get_logger(configs.tarDir, if_print=True, name='dytrf')
-        logger.info('dynamic trf analysis started')
+        logger.info('dynamic trf analysis started (CV)')
         n_folds = configs.nFolds
         mtrf_rs = []
         dytrf_rs = []
@@ -465,7 +505,7 @@ class Trainer:
                 resps_splited,
             ))
 
-            mtrf_test_rs, dytrf_test_rs = self._run(
+            mtrf_test_rs, dytrf_test_rs, _ = self._run(
                 train_data=train_data,
                 val_data=val_data,
                 test_data=test_data,
