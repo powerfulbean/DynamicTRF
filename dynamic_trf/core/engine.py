@@ -545,13 +545,7 @@ def test_model(
         test_data[0] = [[] for _ in test_data[1]]
 
     trainerDir = folder
-    srate = configs.fs
     device = configs.device
-    batchSize = configs.batchSize
-    optimStr = configs.optimizer
-    minLr,maxLr = configs.lr
-    wd1 = configs.wd
-    lrScheduler = configs.lrScheduler
 
     f_mse = torch.nn.MSELoss()
     def func_metrics(batch, output:Tuple[torch.Tensor, torch.Tensor]):

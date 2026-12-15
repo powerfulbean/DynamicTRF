@@ -4,6 +4,8 @@ import torch
 from mtrf.model import TRF
 from mtrf.stats import neg_mse
 from mtrf.stats import pearsonr as mtrf_pearsonr
+
+from turpan.torch_trf.torch_trf import TRF_xpu
 from tour.dataclass.stim import to_impulses
 
 from . import (
@@ -50,7 +52,7 @@ def trf_with_best_reg(
     val_stim = [s.T for s in val_stim]
     val_resp = [r.T for r in val_resp]
 
-    wds = 10.0 ** torch.arange(configs.lambda_range_power[0],configs.lambda_range_power[1]) #
+    wds = configs.lambdas
     fs = configs.fs
     tmin,tmax = configs.timelag
     extraTimeLag = configs.extraTimeLag
@@ -109,7 +111,7 @@ def trf_with_best_reg_innerCV(
     train_stim = [s.T for s in train_stim]
     train_resp = [r.T for r in train_resp]
 
-    wds = 10.0 ** torch.arange(configs.lambda_range_power[0],configs.lambda_range_power[1]) #
+    wds = configs.lambdas
     fs = configs.fs
     tmin,tmax = configs.timelag
     extraTimeLag = configs.extraTimeLag

@@ -81,10 +81,11 @@ def get_arg_parser():
     #     default=1 
     # )
     parser.add_argument(
-        '--wd',
-        type=float,
-        help = 'weight decay (regularization) parameter of dynamic TRF',
-        default=0.01, 
+        "--wd", type=float, nargs="+",
+        default=[-4, 4, 1], metavar="P",
+        help="log10 range of the regularization grid: LOW HIGH [N_STEPS]. "
+            "0 is always added in front. N_STEPS defaults to one value per power of 10. "
+            "Default: %(default)s",
     )
     parser.add_argument(
         '--lr', 
