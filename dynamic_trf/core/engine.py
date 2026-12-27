@@ -31,8 +31,7 @@ from .model import (
 )
 
 from .mtrf_fitting import (
-    test_mtrf_model, trf_with_best_reg, 
-    combine_control_target_stims, trf_with_best_reg_innerCV
+    combine_control_target_stims, mTRFAdaptor
 )
 
 from . import protocol as dytrf_protocol
@@ -263,9 +262,11 @@ class Trainer:
 
     def __init__(self, 
         train_step: dytrf_protocol.TrainStep = TrainStep(),
+        mtrf_adaptor:dytrf_protocol.mTRFAdaptor = mTRFAdaptor(),
         cross_validation = True
     ):
         self.train_step = train_step
+        self.mtrf_adaptor = mtrf_adaptor
         self.cross_validation = cross_validation
 
     def prepare_mixedtrf(
@@ -370,12 +371,12 @@ class Trainer:
                 val_data_flattened = None
         else:
             if val_data is None:
-                t_trf, t_trf_lrg, t_wd, t_mean_r, t_r = trf_with_best_reg_innerCV(
+                t_trf, t_trf_lrg, t_wd, t_mean_r, t_r = self.mtrf_adaptor.trf_with_best_reg_innerCV(
                     train_data=train_data_flattened, configs=configs)
                 val_data_flattened = None
             else:
                 val_data_flattened = [flatten_nested_list(d) for d in val_data]
-                t_trf, t_trf_lrg, t_wd, t_mean_r, t_r = trf_with_best_reg(
+                t_trf, t_trf_lrg, t_wd, t_mean_r, t_r = self.mtrf_adaptor.trf_with_best_reg(
                     train_data=train_data_flattened, val_data=val_data_flattened, configs=configs)
             pickle_save(
                 (t_trf, t_trf_lrg, t_wd, t_mean_r, t_r),
@@ -384,10 +385,10 @@ class Trainer:
 
         logger.info(f"selected lambda is: {t_wd}, the best validation metric is: {t_mean_r}")
         if val_data is not None:
-            t_val_r = test_mtrf_model(t_trf, val_data, configs).mean().item()
+            t_val_r = self.mtrf_adaptor.test_mtrf_model(t_trf, val_data, configs).mean().item()
             logger.info(f"the best validation r is: {t_val_r}")
 
-        mtrf_test_rs = test_mtrf_model(t_trf, test_data, configs)
+        mtrf_test_rs = self.mtrf_adaptor.test_mtrf_model(t_trf, test_data, configs)
 
         logger.info(f"mtrf test r: {mtrf_test_rs.shape}, {mtrf_test_rs.mean()}")
         if not configs.mtrf_only:

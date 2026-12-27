@@ -377,7 +377,8 @@ class PlotInterm:
         
         aSeq, bSeq, cSeq = astrf.trfsGen.getTransformParams(feats['x'], None)
         aSeq = aSeq.detach().squeeze().cpu().numpy()
-        bSeq = bSeq.detach().squeeze().cpu().numpy()
+        if not np.isscalar(bSeq):
+            bSeq = bSeq.detach().squeeze().cpu().numpy()
         # fig = plt.figure()
         # plt.scatter(aSeq, bSeq)
         tags = []
