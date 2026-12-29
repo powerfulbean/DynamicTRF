@@ -42,7 +42,7 @@ def lambda_grid(power_range: Sequence[float]) -> np.ndarray:
     else:
         n = int(round(high - low)) + 1
 
-    return np.hstack((0.0, np.logspace(low, high, n)))
+    return np.hstack((1e-8, np.logspace(low, high, n)))
 
 class StimDictTensor(TypedDict):
     x: torch.Tensor
@@ -73,6 +73,7 @@ class Configuration:
     device:str = 'cpu'
     checkpoint:bool = False
     lambda_range_power: LambdaRange = (-4, 4)
+    basis_trf_name:str = 'gauss'
 
     @property
     def tarDir(self):

@@ -539,7 +539,7 @@ def build_mixed_model(
         tmin_ms, 
         tmax_ms, 
         fs, 
-        basisTRFName='gauss', 
+        basisTRFName=configs.basis_trf_name, 
         limitOfShift_idx=limitOfShift_idx, 
         nBasis = nBasis,
         mode = mode,

@@ -330,7 +330,7 @@ class Trainer:
         else:
             mixed_rf.feats_keys = [[data.TARGET_STIM_TAG]]
 
-        predTRFpy = trf.predict(mTRFpyInput)[0].cpu().numpy()
+        predTRFpy = trf.predict([mTRFpyInput])[0].cpu().numpy()
         predNNTRFOutput = mixed_rf(*nnTRFInput)
         predNNTRF = predNNTRFOutput[0].detach().cpu().numpy()[0].T
         try:
