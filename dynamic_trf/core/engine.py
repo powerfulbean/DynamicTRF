@@ -75,6 +75,30 @@ def get_dim_info(train_data:Tuple[List[Any], List[Any], List[Any], List[Any]],):
     )
 
 
+def plot_original_and_extended_trf(trf:TRF, extended_lag_trf:TRF, nonlinInDim:int):
+    weights1 = trf.weights[-nonlinInDim:]
+    weights2 = extended_lag_trf.weights[-nonlinInDim:]
+    nInChan = weights1.shape[0]
+    nOutChan =  weights1.shape[-1] 
+    fig, axs = plt.subplots(
+        2,
+        sharex=True,                    # Link the x-axes
+        gridspec_kw={"hspace": 0.2},    # Vertical gap, as a fraction of axes height
+    )
+
+    timelag1 = trf.times
+    timelag2 = extended_lag_trf.times
+    for j in range(nOutChan):
+        for i in range(nInChan):
+            t_w1 = weights1[i,:,j]
+            t_w2 = weights2[i,:,j]
+            axs[0].plot(timelag1, t_w1)
+            # if j == 0:
+            axs[1].plot(timelag2, t_w2)
+    axs[0].set_title("normal time lag range TRF")
+    axs[1].set_title("extended time lag range TRF")
+    return fig
+
 
 class TrainStep:
 
@@ -312,7 +336,14 @@ class Trainer:
             astrf.set_linear_weights(linW[-nonlinInDim:], b_to_set)
         astrf.if_enable_trfsGen = False
         astrf.stop_update_linear()
-        fig = astrf.trfsGen.basisTRF.vis()
+
+        """
+        plot original trf and extended trf
+        """
+        fig = plot_original_and_extended_trf(trf, trf_lrg, nonlinInDim)
+        fig.savefig(f'{trainerDir}/vis_trf_extendedtrf.png')
+        plt.close(fig)
+        fig = astrf.trfsGen.basisTRF.vis(fs=configs.fs)
         fig.savefig(f'{trainerDir}/visFTRF.png')
         plt.close(fig)
         
@@ -334,7 +365,7 @@ class Trainer:
         predNNTRFOutput = mixed_rf(*nnTRFInput)
         predNNTRF = predNNTRFOutput[0].detach().cpu().numpy()[0].T
         try:
-            assert np.allclose(predNNTRF,predTRFpy, atol = 1e-4)
+            assert np.allclose(predNNTRF,predTRFpy)
         except:
             print(   
                 predNNTRF.shape, predTRFpy.shape,
