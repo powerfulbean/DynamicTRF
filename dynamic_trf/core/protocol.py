@@ -93,6 +93,10 @@ class mTRFAdaptor(Protocol):
         return 
 
 
+    def test_mtrf_model_flatten_input():
+        pass
+
+
 
 
     

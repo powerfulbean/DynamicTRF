@@ -31,7 +31,7 @@ from .model import (
 )
 
 from .mtrf_fitting import (
-    combine_control_target_stims, mTRFAdaptor
+    combine_control_target_stims, mTRFAdaptor, mtrf_pearsonr
 )
 
 from . import protocol as dytrf_protocol
@@ -350,10 +350,13 @@ class Trainer:
         #validate the results are almost the same
         dldr = torch.utils.data.DataLoader(data.TorchDataset(*train_data,device = configs.device),batch_size = 1)
         nnTRFInput = next(iter(dldr))
-        mTRFpyInput = combine_control_target_stims(
+        mtrf_stim, mtrf_resp = combine_control_target_stims(
             [train_data[i] for i in [0,1,3]], 
             configs.fs,
-        )[0][0].T
+        )
+        
+        mtrf_stim = mtrf_stim[0].T
+        mtrf_resp = mtrf_resp[0].T
                 
         real_feats_keys = mixed_rf.feats_keys
         if linInDim > 0:
@@ -361,18 +364,46 @@ class Trainer:
         else:
             mixed_rf.feats_keys = [[data.TARGET_STIM_TAG]]
 
-        predTRFpy = trf.predict([mTRFpyInput])[0].cpu().numpy()
-        predNNTRFOutput = mixed_rf(*nnTRFInput)
-        predNNTRF = predNNTRFOutput[0].detach().cpu().numpy()[0].T
+        mtrf_output = trf.predict([mtrf_stim], [mtrf_resp])
+        mtrf_resp = mtrf_resp.cpu().numpy()
+        mtrf_pred = mtrf_output[0][0].cpu().numpy()
+        mtrf_r = mtrf_output[1].cpu().numpy()[0]
+
+        dytrf_output = mixed_rf(*nnTRFInput)
+        dytrf_pred = dytrf_output[0].detach().cpu()[0].T
+        dytrf_croped_resp = dytrf_output[1].detach().cpu()[0].T
+        dytrf_r = pearsonr(dytrf_pred, dytrf_croped_resp).numpy()
+        dytrf_pred = dytrf_pred.numpy()
+        dytrf_croped_resp = dytrf_croped_resp.numpy()
+
+        assert np.allclose(mtrf_resp, dytrf_croped_resp)
+        # print("passed mtrf and dytrf real resp check")
+
         try:
-            assert np.allclose(predNNTRF,predTRFpy)
+            assert np.allclose(dytrf_pred,mtrf_pred)
         except:
             print(   
-                predNNTRF.shape, predTRFpy.shape,
+                dytrf_pred.shape, mtrf_pred.shape,
             )
-            print(np.abs(predNNTRF - predTRFpy).max(),
-                np.abs(predNNTRF - predTRFpy).argmax(),)
+            print(np.abs(dytrf_pred - mtrf_pred).max(),
+                np.abs(dytrf_pred - mtrf_pred).argmax(),)
             raise
+
+        # mtrf_r2 = mtrf_pearsonr(mtrf_pred, mtrf_resp)
+        # dytrf_r2 = mtrf_pearsonr(dytrf_pred, dytrf_croped_resp)
+        try:
+            assert np.allclose(dytrf_r, mtrf_r)
+        except:
+            print(dytrf_r.shape, mtrf_r.shape)
+            # print(dytrf_r, mtrf_r, mtrf_r2, dytrf_r2)
+            raise 
+        print("passed mtrf and dytrf prediction test", dytrf_r, mtrf_r)
+
+        mtrf_train_rs = self.mtrf_adaptor.test_mtrf_model(trf, [[d_] for d_ in train_data], configs)
+        lintrf_train_rs = test_model(mixed_rf, [[d_] for d_ in train_data], configs, trainerDir)
+        assert torch.testing.assert_close(lintrf_train_rs, mtrf_train_rs)
+
+
         #enable non-linear
         mixed_rf.feats_keys = real_feats_keys
         astrf.if_enable_trfsGen = True
@@ -420,16 +451,29 @@ class Trainer:
             logger.info(f"the best validation r is: {t_val_r}")
 
         mtrf_test_rs = self.mtrf_adaptor.test_mtrf_model(t_trf, test_data, configs)
-
         logger.info(f"mtrf test r: {mtrf_test_rs.shape}, {mtrf_test_rs.mean()}")
+        mtrf_train_rs = self.mtrf_adaptor.test_mtrf_model(t_trf, train_data, configs)
+        logger.info(f"mtrf train r: {mtrf_train_rs.shape}, {mtrf_train_rs.mean()}")
+
+        # mtrf_train_rs2 = self.mtrf_adaptor.test_mtrf_model_flatten_input(t_trf, train_data_flattened, configs)
+        # logger.info(f"mtrf train r2: {mtrf_train_rs2.shape}, {mtrf_train_rs2.mean()}")
+        # assert np.allclose(mtrf_train_rs, mtrf_train_rs2)
         if not configs.mtrf_only:
             mixed_rf = self.prepare_mixedtrf(t_tar_dir, t_trf, t_trf_lrg, train_data_flattened, configs, configs.randomSeed)
             mixed_rf = self.train_step(mixed_rf, train_data_flattened, val_data_flattened, configs, t_tar_dir)
             dytrf_test_rs = test_model(mixed_rf, test_data, configs, t_tar_dir)
             logger.info(f"dytrf test r: {dytrf_test_rs.shape}, {dytrf_test_rs.mean()}")
+            dytrf_train_rs = test_model(mixed_rf, train_data, configs, t_tar_dir)
+            logger.info(f"dytrf train r: {dytrf_train_rs.shape}, {dytrf_train_rs.mean()}")
+            astrf:ASTRF = mixed_rf.trfs[1]
+            astrf.if_enable_trfsGen = False
+            lintrf_train_rs = test_model(mixed_rf, train_data, configs, t_tar_dir)
+            astrf.if_enable_trfsGen =  True
+            # print(lintrf_train_rs[0, :10], mtrf_train_rs[0, :10])
+            assert torch.testing.assert_close(lintrf_train_rs, mtrf_train_rs)
+            logger.info(f"dytrf linear mode train r: {lintrf_train_rs.shape}, {lintrf_train_rs.mean()}")
         else:
             dytrf_test_rs = None
-            
         return mtrf_test_rs, dytrf_test_rs, mixed_rf
 
     def run(
